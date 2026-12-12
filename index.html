@@ -58,9 +58,9 @@
 
       <nav class="zoom-controls" aria-label="Camera controls">
         <span class="camera-controls__label">Camera</span>
-        <button id="zoom-globe" type="button" aria-label="Show whole planet">PLANET</button>
-        <button id="surface-view" type="button" aria-label="Enter mower cockpit view" aria-pressed="false">COCKPIT</button>
-        <button id="chase-view" type="button" aria-label="Follow behind the mower" aria-pressed="false">FOLLOW</button>
+        <button id="zoom-globe" type="button" aria-label="Show whole planet" title="Whole planet view (2)">PLANET</button>
+        <button id="surface-view" type="button" aria-label="Enter mower cockpit view" aria-pressed="false" title="Cockpit view (3)">COCKPIT</button>
+        <button id="chase-view" type="button" aria-label="Follow behind the mower" aria-pressed="false" title="Follow behind the mower (4)">FOLLOW</button>
       </nav>
 
       <section class="touch-controls" aria-label="Mower controls">
@@ -76,7 +76,7 @@
         <button id="mint-gold" type="button">100 SILVER → 1 GOLD</button>
       </section>
 
-      <aside class="hint" id="hint">Camera: drag to orbit · scroll or pinch to zoom · arrows orbit in Planet view</aside>
+      <aside class="hint" id="hint">Drive W/A/S/D · Shift boost · Space drift · Camera V cycles (1 orbit · 2 planet · 3 cockpit · 4 follow) · Drag to look · Wheel to zoom</aside>
 
       <section class="modal" id="start-modal" role="dialog" aria-modal="true" aria-labelledby="start-title" aria-hidden="true">
         <div class="modal__card">
@@ -84,7 +84,7 @@
           <p>Grow a democratic farming village inside expanding walls. Harvesters reap fields, planters sow mixed crops, dragons hunt and reproduce, and rocs hunt dragons.</p>
           <dl class="brief"><div><dt>Target</dt><dd>98.5%</dd></div><div><dt>Deck</dt><dd>76 cm</dd></div><div><dt>Job</dt><dd>Whole planet</dd></div></dl>
           <button id="start-button" class="primary-button" type="button">Start engine</button>
-          <small>Keyboard: W/A/S/D drive · arrows drive normally and orbit the camera in Planet view · hold Space to drift/e-brake</small>
+          <small>Keyboard: W/A/S/D drive · Shift boost · Space drift · V cycles camera (1 orbit · 2 planet · 3 cockpit · 4 follow) · arrows orbit in Planet view · P pause · T tech</small>
         </div>
       </section>
 

@@ -438,7 +438,7 @@ function scientificTerrainColor(sample) {
 }
 
 function createTerrainGeometry() {
-  const geometry = new THREE.SphereGeometry(PLANET_RADIUS, MOBILE_RENDERING ? 192 : 256, MOBILE_RENDERING ? 96 : 160);
+  const geometry = new THREE.SphereGeometry(PLANET_RADIUS, MOBILE_RENDERING ? 256 : 512, MOBILE_RENDERING ? 144 : 320);
   const positions = geometry.getAttribute("position");
   const vertex = new THREE.Vector3();
   const colors = new Float32Array(positions.count * 3);
@@ -494,23 +494,14 @@ function insideChargePad(x, y, margin = 0) {
   return chargePads.some((pad) => Math.abs(worldDeltaX(pad.x, x)) <= 70 / SURFACE_SCALE + margin && Math.abs(pad.y - y) <= 55 / SURFACE_SCALE + margin);
 }
 
-function renderGrassCell(col, row, isCut) {
-  const x = (col + 0.5) * CELL_W;
-  const y = (row + 0.5) * CELL_H;
-  const world = scientificWorld.sample(x, y);
-  if (world.water) {
-    if (world.ocean) {
-      // The ocean sphere supplies the visible sea surface. Keeping its bed
-      // neutral prevents shoreline raster/mesh differences from flashing blue.
-      lawnCtx.fillStyle = "#263a31";
-      lawnCtx.fillRect(col * CELL_PX, row * CELL_PX, CELL_PX + 0.4, CELL_PX + 0.4);
-      return;
-    }
-    const blueLightness = 23 + world.river * 4 + world.lake * 3;
-    lawnCtx.fillStyle = `hsl(199 38% ${blueLightness}%)`;
-    lawnCtx.fillRect(col * CELL_PX, row * CELL_PX, CELL_PX + 0.4, CELL_PX + 0.4);
-    return;
-  }
+function waterFillStyle(world) {
+  // The ocean sphere supplies the visible sea surface, so the ocean bed stays
+  // neutral. Inland water is painted directly into the lawn texture.
+  if (world.ocean) return "#263a31";
+  return `hsl(199 38% ${23 + world.river * 4 + world.lake * 3}%)`;
+}
+
+function landFillStyle(col, row, isCut, world) {
   const noise = hash(col, row);
   const macro = hash(Math.floor(col / 16), Math.floor(row / 12), seed ^ 0x5f3759df);
   const polar = Math.abs((row / Math.max(1, ROWS - 1)) * 2 - 1);
@@ -530,7 +521,23 @@ function renderGrassCell(col, row, isCut) {
   const hue = isCut
     ? stage === 0 ? 28 : cropHues[plantedType] + macro * 5
     : plantedType ? cropHues[plantedType] + macro * 5 : standingHue + macro * 7;
-  lawnCtx.fillStyle = `hsl(${hue} ${saturation}% ${lightness}%)`;
+  return `hsl(${hue} ${saturation}% ${lightness}%)`;
+}
+
+function renderGrassCell(col, row, isCut) {
+  const x = (col + 0.5) * CELL_W;
+  const y = (row + 0.5) * CELL_H;
+  const world = scientificWorld.sample(x, y);
+  if (world.water) {
+    lawnCtx.fillStyle = waterFillStyle(world);
+    lawnCtx.fillRect(col * CELL_PX, row * CELL_PX, CELL_PX + 0.4, CELL_PX + 0.4);
+    return;
+  }
+  const noise = hash(col, row);
+  const index = row * COLS + col;
+  const stage = cropStage[index];
+  const stripe = (col + Math.floor(row * 0.35)) % 10 < 5 ? 1 : 0;
+  lawnCtx.fillStyle = landFillStyle(col, row, isCut, world);
   lawnCtx.fillRect(col * CELL_PX, row * CELL_PX, CELL_PX + 0.4, CELL_PX + 0.4);
 
   if (isCut && stage > 0 && noise > 0.62) {
@@ -558,6 +565,7 @@ function generateLawn() {
   cropCellsPlanted = 0;
   lawnCtx.fillStyle = "#20352a";
   lawnCtx.fillRect(0, 0, lawnLayer.width, lawnLayer.height);
+  const waterCell = new Uint8Array(COLS * ROWS);
 
   for (let row = 0; row < ROWS; row += 1) {
     for (let col = 0; col < COLS; col += 1) {
@@ -566,6 +574,7 @@ function generateLawn() {
       const index = row * COLS + col;
       const polarBorder = y < 38 / SURFACE_SCALE || y > FIELD_H - 38 / SURFACE_SCALE;
       const world = scientificWorld.sample(x, y);
+      waterCell[index] = world.water ? 1 : 0;
       if (!polarBorder && !world.water && !insideObstacle(x, y, 8 / SURFACE_SCALE, true) && !insideChargePad(x, y, 5 / SURFACE_SCALE)) {
         cuttable[index] = 1;
         totalCuttable += 1;
@@ -575,6 +584,36 @@ function generateLawn() {
       } else {
         lawnCtx.fillStyle = hash(col, row) > 0.5 ? "#26372e" : "#233229";
         lawnCtx.fillRect(col * CELL_PX, row * CELL_PX, CELL_PX + 0.4, CELL_PX + 0.4);
+      }
+    }
+  }
+
+  // Anti-alias the coastlines: cells straddling water and land are redrawn with
+  // 4x4 sub-cell sampling so shorelines read as curves, not stair-steps.
+  const SUB = 4;
+  const step = CELL_PX / SUB;
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let col = 0; col < COLS; col += 1) {
+      const index = row * COLS + col;
+      const isWater = waterCell[index] === 1;
+      const boundary =
+        (col > 0 && waterCell[index - 1] !== waterCell[index]) ||
+        (col < COLS - 1 && waterCell[index + 1] !== waterCell[index]) ||
+        (row > 0 && waterCell[index - COLS] !== waterCell[index]) ||
+        (row < ROWS - 1 && waterCell[index + COLS] !== waterCell[index]);
+      if (!boundary) continue;
+      if (!isWater && cuttable[index] === 0) continue;
+      const centerWorld = scientificWorld.sample((col + 0.5) * CELL_W, (row + 0.5) * CELL_H);
+      const landStyle = landFillStyle(col, row, cut[index] === 1, centerWorld);
+      for (let sy = 0; sy < SUB; sy += 1) {
+        for (let sx = 0; sx < SUB; sx += 1) {
+          const subWorld = scientificWorld.sample(
+            (col + (sx + 0.5) / SUB) * CELL_W,
+            (row + (sy + 0.5) / SUB) * CELL_H,
+          );
+          lawnCtx.fillStyle = subWorld.water ? waterFillStyle(subWorld) : landStyle;
+          lawnCtx.fillRect(col * CELL_PX + sx * step, row * CELL_PX + sy * step, step + 0.4, step + 0.4);
+        }
       }
     }
   }
@@ -3167,12 +3206,17 @@ function update(dt) {
   mower.speed += Math.sign(deltaSpeed) * Math.min(Math.abs(deltaSpeed), acceleration * dt);
 
   const speedRatio = Math.min(1, Math.abs(mower.speed) / (170 * SPEED_SCALE));
-  const steeringRate = eBrakeHeld ? 4.15 : 2.25;
-  mower.angle += steer * steeringRate * dt * (0.22 + speedRatio * 0.78) * (mower.speed < 0 ? -1 : 1);
+  // Steering feels responsive even at a standstill (so you can pivot in place),
+  // eases off at cruising speed to stay controllable, and brakes turn sharply.
+  const steeringRate = eBrakeHeld ? 4.4 : 2.7;
+  mower.steerSmoothed = THREE.MathUtils.damp(mower.steerSmoothed ?? 0, steer, eBrakeHeld ? 18 : 11, dt);
+  mower.angle += mower.steerSmoothed * steeringRate * dt * (0.42 + speedRatio * 0.58) * (mower.speed < 0 ? -1 : 1);
   const desiredVelocityX = Math.cos(mower.angle) * mower.speed;
   const desiredVelocityY = Math.sin(mower.angle) * mower.speed;
+  // Grip scales with speed so the mower feels planted, not floaty or twitchy.
+  const speedGrip = 5.2 + speedRatio * 4.2;
   const traction = eBrakeHeld ? 0.72 : 6.5;
-  const tractionBlend = Math.min(1, dt * traction);
+  const tractionBlend = Math.min(1, dt * (traction === 6.5 ? speedGrip : traction));
   mower.velocityX += (desiredVelocityX - mower.velocityX) * tractionBlend;
   mower.velocityY += (desiredVelocityY - mower.velocityY) * tractionBlend;
   const previousX = mower.x;
@@ -3517,20 +3561,61 @@ function addWorldScenery() {
   const ground = new THREE.Mesh(createTerrainGeometry(), groundMaterial);
   ground.receiveShadow = true;
   planetRoot.add(ground);
+  const oceanUniforms = {
+    uTime: { value: 0 },
+    uDeep: { value: new THREE.Color(0x0a2c3f) },
+    uShallow: { value: new THREE.Color(0x2f8fa8) },
+    uSky: { value: new THREE.Color(0xbfe3ef) },
+    uSun: { value: new THREE.Color(0xfff1cf) },
+    uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.45).normalize() },
+  };
+  const oceanMaterial = new THREE.ShaderMaterial({
+    uniforms: oceanUniforms,
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying float vWave;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vec3 n = normalize(position);
+        float wave = sin(n.x * 38.0 + uTime * 1.1) * 0.5
+                   + sin(n.y * 52.0 - uTime * 1.5) * 0.3
+                   + sin((n.x + n.z) * 27.0 + uTime * 0.8) * 0.2;
+        worldPosition.xyz += n * wave * 1.6;
+        vWave = wave;
+        vWorldPos = worldPosition.xyz;
+        vNormal = normalize(mat3(modelMatrix) * n);
+        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+      }`,
+    fragmentShader: `
+      uniform vec3 uDeep;
+      uniform vec3 uShallow;
+      uniform vec3 uSky;
+      uniform vec3 uSun;
+      uniform vec3 uSunDir;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying float vWave;
+      void main() {
+        vec3 normal = normalize(vNormal + vec3(vWave * 0.03));
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0);
+        float sunGlint = pow(max(dot(reflect(-uSunDir, normal), viewDir), 0.0), 48.0);
+        vec3 color = mix(uDeep, uShallow, 0.45 + vWave * 0.18);
+        color = mix(color, uSky, clamp(fresnel * 0.85, 0.0, 1.0));
+        color += uSun * sunGlint * 0.75;
+        gl_FragColor = vec4(color, 1.0);
+      }`,
+  });
   const ocean = new THREE.Mesh(
     new THREE.SphereGeometry(PLANET_RADIUS - 20, MOBILE_RENDERING ? 128 : 192, MOBILE_RENDERING ? 72 : 112),
-    new THREE.MeshStandardMaterial({
-      color: 0x174f61,
-      emissive: 0x041820,
-      emissiveIntensity: 0.05,
-      roughness: 0.62,
-      metalness: 0.02,
-      depthWrite: true,
-    }),
+    oceanMaterial,
   );
   ocean.name = "scientific-ocean-surface";
   ocean.receiveShadow = true;
   planetRoot.add(ocean);
+  ocean.userData.material = oceanMaterial;
 
   const tangentQuaternion = (frame, spin = 0) => {
     const basis = new THREE.Matrix4().makeBasis(
@@ -4623,19 +4708,22 @@ function createDragonModel(index) {
   const hideColor = new THREE.Color().setHSL((0.76 + index * 0.09) % 1, 0.54, 0.27);
   const bellyColor = hideColor.clone().offsetHSL(-0.02, -0.18, 0.16);
   const wingColor = hideColor.clone().offsetHSL(0.025, -0.05, 0.12);
-  const hide = new THREE.MeshStandardMaterial({ color: hideColor, roughness: 0.66, metalness: 0.12 });
-  const belly = new THREE.MeshStandardMaterial({ color: bellyColor, roughness: 0.78 });
+  const hide = new THREE.MeshStandardMaterial({ color: hideColor, roughness: 0.54, metalness: 0.18, flatShading: true });
+  const belly = new THREE.MeshStandardMaterial({ color: bellyColor, roughness: 0.7, flatShading: true });
   const wingMaterial = new THREE.MeshStandardMaterial({
     color: wingColor,
     emissive: hideColor,
-    emissiveIntensity: 0.12,
-    roughness: 0.76,
+    emissiveIntensity: 0.22,
+    roughness: 0.62,
+    metalness: 0.05,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.86,
     side: THREE.DoubleSide,
+    flatShading: true,
   });
-  const boneMaterial = new THREE.MeshStandardMaterial({ color: hideColor.clone().multiplyScalar(0.62), roughness: 0.84 });
-  const hornMaterial = new THREE.MeshStandardMaterial({ color: 0xc7b995, roughness: 0.9 });
+  const boneMaterial = new THREE.MeshStandardMaterial({ color: hideColor.clone().multiplyScalar(0.62), roughness: 0.8 });
+  const hornMaterial = new THREE.MeshStandardMaterial({ color: 0xe4d7b4, roughness: 0.55, metalness: 0.08 });
+  const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0xffd45a, emissive: 0xff8a1c, emissiveIntensity: 1.6, roughness: 0.3 });
 
   const body = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14), hide);
   body.scale.set(48, 21, 23);
@@ -4691,8 +4779,10 @@ function createDragonModel(index) {
       -41, 8, side * 118,
       17, -3, side * 86,
       38, -9, side * 34,
+      -3, -7, side * 66,
+      26, -7, side * 52,
     ], 3));
-    geometry.setIndex([0, 1, 4, 1, 3, 4, 1, 2, 3]);
+    geometry.setIndex([0, 1, 4, 1, 3, 4, 1, 2, 3, 1, 5, 2, 5, 6, 3, 5, 3, 2, 6, 4, 3]);
     geometry.computeVertexNormals();
     const membrane = new THREE.Mesh(geometry, wingMaterial);
     membrane.castShadow = true;
@@ -4700,6 +4790,8 @@ function createDragonModel(index) {
     limb(wing, new THREE.Vector3(0, 0, side * 12), new THREE.Vector3(-16, 14, side * 52), 3.2, boneMaterial);
     limb(wing, new THREE.Vector3(-16, 14, side * 52), new THREE.Vector3(-41, 8, side * 118), 2.5, boneMaterial);
     limb(wing, new THREE.Vector3(-16, 14, side * 52), new THREE.Vector3(17, -3, side * 86), 2.3, boneMaterial);
+    limb(wing, new THREE.Vector3(-16, 14, side * 52), new THREE.Vector3(-3, -7, side * 66), 1.8, boneMaterial);
+    limb(wing, new THREE.Vector3(-16, 14, side * 52), new THREE.Vector3(26, -7, side * 52), 1.6, boneMaterial);
     return wing;
   };
   const leftWing = createWing(1);
@@ -4707,14 +4799,16 @@ function createDragonModel(index) {
   group.add(leftWing, rightWing);
 
   for (const side of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(4, 25, 8), hornMaterial);
-    horn.position.set(59, 34, side * 10);
-    horn.rotation.z = -0.42;
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(4.6, 34, 8), hornMaterial);
+    horn.position.set(56, 36, side * 11);
+    horn.rotation.set(0, 0, -0.62);
+    horn.rotation.x = side * 0.28;
     group.add(horn);
-    const eye = new THREE.Mesh(
-      new THREE.SphereGeometry(3.3, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffd45a }),
-    );
+    const brow = new THREE.Mesh(new THREE.ConeGeometry(2.6, 12, 6), hide);
+    brow.position.set(70, 26, side * 12);
+    brow.rotation.z = -1.1;
+    group.add(brow);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 10), eyeMaterial);
     eye.position.set(75, 20, side * 15.6);
     group.add(eye);
 
@@ -5320,9 +5414,12 @@ function positionDragonModel(dragon) {
   dragon.model.rotateX(dragon.bank);
   const dragonScale = Math.min(1, dragon.birthScale + dragon.age * 0.012);
   dragon.model.scale.setScalar(dragonScale);
-  const flap = Math.sin(elapsed * 7.4 + dragon.id) * 0.38;
+  const flapPhase = Math.sin(elapsed * 7.4 + dragon.id);
+  const flap = (flapPhase > 0 ? flapPhase : flapPhase * 0.45) * 0.5;
   dragon.model.userData.leftWing.rotation.x = flap;
   dragon.model.userData.rightWing.rotation.x = -flap;
+  dragon.model.userData.leftWing.rotation.z = 0.12 - flap * 0.2;
+  dragon.model.userData.rightWing.rotation.z = -0.12 + flap * 0.2;
   const mouthGlow = dragon.model.userData.mouthGlow;
   const breathingFire = elapsed < dragon.fireUntil;
   const windingUp = elapsed < dragon.fireWindupUntil;
@@ -5465,6 +5562,12 @@ function draw(dt) {
   for (const roc of rocs) positionRocModel(roc);
   positionApexCatModel();
   for (const wheel of strongholdMillWheels) wheel.rotation.z = elapsed * 0.65;
+  const oceanSurface = planetRoot?.getObjectByName("scientific-ocean-surface");
+  if (oceanSurface?.userData.material?.uniforms) {
+    const oceanUniforms = oceanSurface.userData.material.uniforms;
+    oceanUniforms.uTime.value = elapsed;
+    if (sun) oceanUniforms.uSunDir.value.copy(sun.position).normalize();
+  }
   if (barbarianVillage) {
     const villageNormal = planetFrame(barbarianSite.x, barbarianSite.y).normal;
     barbarianVillage.model.visible = villageNormal.dot(cameraNormalScratch) > -0.28;
@@ -5670,7 +5773,7 @@ function leaveSurfaceView() {
   surfaceLookPointerId = null;
   for (const object of mowerModel?.userData.povHidden || []) object.visible = true;
   updateSurfaceViewButtons();
-  ui.hint.textContent = "Camera: drag to orbit · scroll or pinch to zoom · Planet, Follow, or Cockpit";
+  ui.hint.textContent = "Drive W/A/S/D · Shift boost · Space drift · Camera V cycles (1 orbit · 2 planet · 3 cockpit · 4 follow) · Drag to look · Wheel to zoom";
   cameraControls.update();
 }
 

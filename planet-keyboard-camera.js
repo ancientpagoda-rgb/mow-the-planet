@@ -13,11 +13,10 @@ if (!globalThis.__mowPlanetCameraControllerInstalled) {
     if (!controls || configuredControls.has(controls)) return;
     configuredControls.add(controls);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.075;
+    controls.dampingFactor = 0.09;
     controls.enablePan = false;
-    controls.rotateSpeed = 0.64;
-    controls.zoomSpeed = 0.78;
-    controls.zoomToCursor = true;
+    controls.rotateSpeed = 0.92;
+    controls.zoomSpeed = 1;
     controls.minPolarAngle = 0.025;
     controls.maxPolarAngle = Math.PI - 0.025;
   }
@@ -81,6 +80,21 @@ if (!globalThis.__mowPlanetCameraControllerInstalled) {
 
   window.addEventListener("keydown", (event) => handleArrow(event, true), true);
   window.addEventListener("keyup", (event) => handleArrow(event, false), true);
+
+  // Camera shortcuts: V cycles views, 1-4 jump straight to one.
+  window.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    const tag = event.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const key = event.key.toLowerCase();
+    if (key === "v") cycleCamera();
+    else if (key === "1") selectCamera("orbit");
+    else if (key === "2") selectCamera("planet");
+    else if (key === "3") selectCamera("cockpit");
+    else if (key === "4") selectCamera("chase");
+    else return;
+    event.preventDefault();
+  });
 
   function deadzone(value, size = 0.18) {
     const magnitude = Math.abs(value || 0);
@@ -325,7 +339,6 @@ if (!globalThis.__mowPlanetCameraControllerInstalled) {
 
     if (orbitControls?.enabled) {
       configureOrbitControls(orbitControls);
-      orbitControls.zoomToCursor = !planetViewActive();
       if (Math.abs(orbitVelocityX) > 0.002) orbitControls.rotateLeft(orbitVelocityX * 1.18 * dt);
       if (Math.abs(orbitVelocityY) > 0.002) orbitControls.rotateUp(orbitVelocityY * 0.96 * dt);
     } else {

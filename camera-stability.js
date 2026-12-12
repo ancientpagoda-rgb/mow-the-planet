@@ -81,6 +81,7 @@ if (!globalThis.__mowCameraStabilityInstalled) {
     reset.type = "button";
     reset.textContent = "MOWER";
     reset.setAttribute("aria-label", "Reset camera to the mower");
+    reset.title = "Reset camera to the mower (Esc)";
     nav.insertBefore(reset, nav.querySelector("#zoom-globe"));
     reset.addEventListener("click", exitSpecialCameraAndFocus);
 
@@ -106,7 +107,7 @@ if (!globalThis.__mowCameraStabilityInstalled) {
 
     document.querySelector("#start-button")?.addEventListener("click", () => afterFrames(focusMower, 3));
     const hint = document.querySelector("#hint");
-    if (hint) hint.textContent = "Camera: drag to orbit · wheel or pinch to zoom · MOWER resets the view";
+    if (hint) hint.textContent = "Drive W/A/S/D · Shift boost · Space drift · Camera V cycles (1 orbit · 2 planet · 3 cockpit · 4 follow) · Drag to look · Wheel to zoom · MOWER resets";
 
     window.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
