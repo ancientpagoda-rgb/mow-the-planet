@@ -5787,6 +5787,33 @@ function toggleChaseView() {
   else enterSurfaceView("chase");
 }
 
+// Deterministic camera switching for the keyboard/controller bridge, so it
+// doesn't have to simulate two button clicks in the same tick.
+function setCameraMode(mode) {
+  const target = mode === "chase" ? "chase" : mode === "follow" ? "chase" : mode;
+  if (target === "orbit") {
+    if (surfaceView) leaveSurfaceView();
+    if (globeView) toggleGlobeView();
+    return;
+  }
+  if (target === "planet") {
+    if (surfaceView) leaveSurfaceView();
+    if (!globeView) toggleGlobeView();
+    return;
+  }
+  if (surfaceView && surfaceCameraMode === target) return;
+  if (globeView) toggleGlobeView();
+  enterSurfaceView(target === "chase" ? "chase" : "pov");
+}
+
+function currentCameraMode() {
+  if (surfaceView) return surfaceCameraMode === "chase" ? "chase" : "cockpit";
+  return globeView ? "planet" : "orbit";
+}
+
+globalThis.__mowSetCameraMode = setCameraMode;
+globalThis.__mowCurrentCameraMode = currentCameraMode;
+
 function touchDistance() {
   const points = [...touchPoints.values()];
   if (points.length < 2) return 0;

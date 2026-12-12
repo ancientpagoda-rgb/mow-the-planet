@@ -693,6 +693,11 @@ button { font: inherit; }
   .zoom-controls { top: calc(177px + var(--safe-top)); right: calc(17px + var(--safe-right)); }
   .power-controls { bottom: calc(20px + var(--safe-bottom)); width: 94px; }
   .power-controls button { min-height: 34px; padding: 0 5px; font-size: 8px; }
+  /* Keep the drive pad and power panel from colliding on narrow screens. */
+  .steering-controls, .drive-controls { gap: 6px; }
+  .control-button { width: 52px; height: 52px; border-radius: 16px; font-size: 20px; }
+  .control-button--go { width: 64px; font-size: 14px; }
+  .control-button--reverse { width: 36px; font-size: 10px; }
   .modal__card { padding: 24px 20px; }
 }
 

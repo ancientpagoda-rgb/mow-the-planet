@@ -142,35 +142,53 @@ if (!globalThis.__mowPlanetCameraControllerInstalled) {
     if (chaseViewActive()) document.querySelector("#chase-view")?.click();
   }
 
-  function selectCamera(mode) {
+  let cameraTransitionFrame = 0;
+
+  function currentCameraMode() {
+    if (typeof globalThis.__mowCurrentCameraMode === "function") return globalThis.__mowCurrentCameraMode();
+    if (planetViewActive()) return "planet";
+    if (cockpitViewActive()) return "cockpit";
+    if (chaseViewActive()) return "chase";
+    return "orbit";
+  }
+
+  function enterCameraMode(mode) {
+    if (currentCameraMode() === mode) return;
+    if (typeof globalThis.__mowSetCameraMode === "function") {
+      globalThis.__mowSetCameraMode(mode);
+      return;
+    }
     if (mode === "orbit") {
       exitSpecialCamera();
       return;
     }
-    if (mode === "planet") {
-      if (planetViewActive()) return;
+    const button = mode === "planet"
+      ? document.querySelector("#zoom-globe")
+      : mode === "cockpit"
+        ? document.querySelector("#surface-view")
+        : document.querySelector("#chase-view");
+    if (!button) return;
+    const active = button.getAttribute("aria-pressed") === "true" || button.classList.contains("is-on");
+    if (!active) button.click();
+  }
+
+  function selectCamera(mode) {
+    const target = mode === "follow" ? "chase" : mode;
+    if (currentCameraMode() === target) return;
+    // Leave any special view first, then enter the target on the next frame:
+    // firing both UI toggles in the same tick made the transitions racy.
+    if (currentCameraMode() !== "orbit" && typeof globalThis.__mowSetCameraMode !== "function") {
       exitSpecialCamera();
-      document.querySelector("#zoom-globe")?.click();
+      cancelAnimationFrame(cameraTransitionFrame);
+      cameraTransitionFrame = requestAnimationFrame(() => enterCameraMode(target));
       return;
     }
-    if (mode === "cockpit") {
-      if (cockpitViewActive()) return;
-      exitSpecialCamera();
-      document.querySelector("#surface-view")?.click();
-      return;
-    }
-    if (mode === "chase") {
-      if (chaseViewActive()) return;
-      exitSpecialCamera();
-      document.querySelector("#chase-view")?.click();
-    }
+    enterCameraMode(target);
   }
 
   function cycleCamera() {
-    if (planetViewActive()) return selectCamera("orbit");
-    if (cockpitViewActive()) return selectCamera("planet");
-    if (chaseViewActive()) return selectCamera("cockpit");
-    return selectCamera("chase");
+    const order = ["orbit", "planet", "cockpit", "chase"];
+    selectCamera(order[(order.indexOf(currentCameraMode()) + 1) % order.length]);
   }
 
   function dispatchSurfacePointer(type, x, y) {
