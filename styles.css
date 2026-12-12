@@ -641,7 +641,6 @@ button { font: inherit; }
 
 /* Quiet mode: the world is the interface. Keep only useful fortress telemetry. */
 .birth-toast,
-.hint,
 .planet-tracker,
 .brand,
 .meter--battery,
