@@ -46,6 +46,49 @@ if (mowAuthoritativeWorld && !mowAuthoritativeWorld.isBound()) {
       level: mower.level,
       workerType: mower.workerType,
     },
+    field: { width: FIELD_W, height: FIELD_H },
+    map: (() => {
+      const mapWidth = 180;
+      const mapHeight = 90;
+      const terrain = new Array(mapWidth * mapHeight);
+      const cut = new Array(mapWidth * mapHeight);
+      const blockWidth = COLS / mapWidth;
+      const blockHeight = ROWS / mapHeight;
+      for (let mapY = 0; mapY < mapHeight; mapY += 1) {
+        for (let mapX = 0; mapX < mapWidth; mapX += 1) {
+          const worldX = (mapX + 0.5) * FIELD_W / mapWidth;
+          const worldY = (mapY + 0.5) * FIELD_H / mapHeight;
+          const sample = scientificWorld.sample(worldX, worldY);
+          const biome = sample.biome;
+          terrain[mapY * mapWidth + mapX] = sample.water || sample.ocean || sample.lake > 0.22 || sample.river > 0.85
+            ? 1
+            : biome === "forest" || biome === "wetland" ? 2
+              : biome === "alpine" || biome === "mountain" ? 3
+                : biome === "dryland" ? 4 : 0;
+          let cutCells = 0;
+          let cuttableCells = 0;
+          const startX = Math.floor(mapX * blockWidth);
+          const startY = Math.floor(mapY * blockHeight);
+          for (let y = startY; y < startY + blockHeight; y += 1) {
+            for (let x = startX; x < startX + blockWidth; x += 1) {
+              const cell = y * COLS + x;
+              if (cuttable[cell]) {
+                cuttableCells += 1;
+                if (cut[cell]) cutCells += 1;
+              }
+            }
+          }
+          cut[mapY * mapWidth + mapX] = cuttableCells ? cutCells / cuttableCells : 0;
+        }
+      }
+      return { width: mapWidth, height: mapHeight, terrain, cut };
+    })(),
+    entities: {
+      workers: offspring.map((agent) => ({ id: agent.id, x: agent.x, y: agent.y })),
+      dragons: dragons.map((agent) => ({ id: agent.id, x: agent.x, y: agent.y })),
+      rocs: rocs.map((agent) => ({ id: agent.id, x: agent.x, y: agent.y })),
+      castles: castles.map((castle) => ({ id: castle.id, x: castle.x, y: castle.y })),
+    },
     populations: {
       workers: 1 + offspring.length,
       dragons: dragons.length,
