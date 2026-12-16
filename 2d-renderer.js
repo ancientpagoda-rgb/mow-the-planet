@@ -48,7 +48,7 @@ toggle.addEventListener("click",()=>setActive(!active));
 addEventListener("keydown",e=>{if(e.key.toLowerCase()==="m"&&!e.repeat)setActive(!active)});
 canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(.25,Math.min(8,zoom*(e.deltaY<0?1.15:.87)))},{passive:false});
 canvas.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y};canvas.setPointerCapture(e.pointerId)});
-canvas.addEventListener("pointermove",e=>{if(!drag||!snapshot)return;const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom)),s=tileSize/60;camera.x=drag.cx-(e.clientX-drag.x)/s;camera.y=drag.cy-(e.clientY-drag.y)/s});
+canvas.addEventListener("pointermove",e=>{if(!drag||!snapshot)return;const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom)),cellW=snapshot.field.width/W,cellH=snapshot.field.height/H,s=tileSize/cellW;camera.x=drag.cx-(e.clientX-drag.x)/s;camera.y=drag.cy-(e.clientY-drag.y)/(tileSize/cellH)});
 canvas.addEventListener("pointerup",()=>drag=null);
 requestAnimationFrame(render);
 \nsetActive(true);\n
