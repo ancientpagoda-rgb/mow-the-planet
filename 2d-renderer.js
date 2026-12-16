@@ -11,7 +11,7 @@ toggle.type = "button";
 toggle.textContent = "2D MAP";
 Object.assign(toggle.style, { position:"fixed", zIndex:"20", right:"14px", bottom:"14px", padding:"10px 14px", border:"1px solid #91ad86", borderRadius:"10px", background:"#14251ee8", color:"#f0f1d8", font:"700 12px system-ui", cursor:"pointer" });
 document.body.append(toggle);
-let active = false, snapshot = null, lastRead = 0, zoom = 1, camera = {x:0,y:0}, drag = null;
+let active = false, snapshot = null, lastRead = 0, zoom = 1, camera = {x:0,y:0}, drag = null, centered = false;
 const W = 180, H = 90;
 const colors = ["#5e914c","#397b8a","#315b3a","#8c8876","#a58a51","#897253"];
 function resize(){const d=Math.min(devicePixelRatio||1,1.5);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);ctx.setTransform(d,0,0,d,0,0)}
@@ -19,7 +19,7 @@ addEventListener("resize",resize); resize();
 function worldToScreen(x,y,s){return {x:(x-camera.x)*s+innerWidth/2,y:(y-camera.y)*s+innerHeight/2}}
 function render(now){
  if(!active){requestAnimationFrame(render);return}
- if(now-lastRead>300){try{snapshot=globalThis.__mowRuntimeFoundation?.world?.read?.()||snapshot}catch(error){console.warn("[mow 2D] snapshot read failed",error)}lastRead=now}
+ if(now-lastRead>300){try{snapshot=globalThis.__mowRuntimeFoundation?.world?.read?.()||snapshot;if(snapshot?.mower&&!centered){camera.x=snapshot.mower.x;camera.y=snapshot.mower.y;centered=true}}catch(error){console.warn("[mow 2D] snapshot read failed",error)}lastRead=now}
  const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom)),s=tileSize/60;
  ctx.fillStyle="#243c2c";ctx.fillRect(0,0,innerWidth,innerHeight);
  if(snapshot?.map){
@@ -51,3 +51,4 @@ canvas.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,cx:camer
 canvas.addEventListener("pointermove",e=>{if(!drag||!snapshot)return;const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom)),s=tileSize/60;camera.x=drag.cx-(e.clientX-drag.x)/s;camera.y=drag.cy-(e.clientY-drag.y)/s});
 canvas.addEventListener("pointerup",()=>drag=null);
 requestAnimationFrame(render);
+\nsetActive(true);\n
