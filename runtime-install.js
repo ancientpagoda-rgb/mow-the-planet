@@ -51,8 +51,8 @@ if (mowAuthoritativeWorld && !mowAuthoritativeWorld.isBound()) {
       const now = performance.now();
       const cached = globalThis.__mow2DMapCache;
       if (cached && now - cached.updatedAt < 900) return cached.map;
-      const mapWidth = 180;
-      const mapHeight = 90;
+      const mapWidth = 90;
+      const mapHeight = 45;
       const terrain = cached?.terrain || new Array(mapWidth * mapHeight);
       const cutCoverage = new Array(mapWidth * mapHeight);
       const blockWidth = COLS / mapWidth;
