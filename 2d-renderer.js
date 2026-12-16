@@ -20,15 +20,15 @@ function worldToScreen(x,y,s){return {x:(x-camera.x)*s+innerWidth/2,y:(y-camera.
 function render(now){
  if(!active){requestAnimationFrame(render);return}
  if(now-lastRead>300){try{snapshot=globalThis.__mowRuntimeFoundation?.world?.read?.()||snapshot;if(snapshot?.mower&&!centered){camera.x=snapshot.mower.x;camera.y=snapshot.mower.y;centered=true}}catch(error){console.warn("[mow 2D] snapshot read failed",error)}lastRead=now}
- const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom)),s=tileSize/60;
+ const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom));
  ctx.fillStyle="#243c2c";ctx.fillRect(0,0,innerWidth,innerHeight);
  if(snapshot?.map){
-  const map=snapshot.map,cellW=snapshot.field.width/W,cellH=snapshot.field.height/H;
-  const x0=Math.max(0,Math.floor(camera.x/W*W - innerWidth/(2*s*cellW))-2),y0=Math.max(0,Math.floor(camera.y/H*H-innerHeight/(2*s*cellH))-2);
-  const cols=Math.ceil(innerWidth/(s*cellW))+4,rows=Math.ceil(innerHeight/(s*cellH))+4;
+  const map=snapshot.map,cellW=snapshot.field.width/W,cellH=snapshot.field.height/H,s=tileSize/cellW;
+  const x0=Math.max(0,Math.floor(camera.x/cellW-innerWidth/(2*tileSize))-2),y0=Math.max(0,Math.floor(camera.y/cellH-innerHeight/(2*tileSize))-2);
+  const cols=Math.ceil(innerWidth/tileSize)+4,rows=Math.ceil(innerHeight/tileSize)+4;
   for(let y=Math.max(0,y0);y<Math.min(H,y0+rows);y++)for(let x=Math.max(0,x0);x<Math.min(W,x0+cols);x++){
    const i=y*W+x,kind=map.terrain[i],cut=map.cut[i],p=worldToScreen((x+.5)*cellW,(y+.5)*cellH,s);
-   ctx.fillStyle=kind===0?(cut?"#a3b879":colors[0]):colors[kind]||colors[0];
+   ctx.fillStyle=kind===0?(cut>0.45?"#a3b879":colors[0]):colors[kind]||colors[0];
    ctx.fillRect(p.x-s*cellW/2,p.y-s*cellH/2,s*cellW+1,s*cellH+1);
   }
   const dot=(e,color,r=5)=>{if(!e)return;const p=worldToScreen(e.x,e.y,s);ctx.fillStyle=color;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#17251b";ctx.lineWidth=1.5;ctx.stroke()};
