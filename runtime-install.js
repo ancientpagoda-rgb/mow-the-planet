@@ -51,7 +51,7 @@ if (mowAuthoritativeWorld && !mowAuthoritativeWorld.isBound()) {
       const mapWidth = 180;
       const mapHeight = 90;
       const terrain = new Array(mapWidth * mapHeight);
-      const cut = new Array(mapWidth * mapHeight);
+      const cutCoverage = new Array(mapWidth * mapHeight);
       const blockWidth = COLS / mapWidth;
       const blockHeight = ROWS / mapHeight;
       for (let mapY = 0; mapY < mapHeight; mapY += 1) {
@@ -78,10 +78,10 @@ if (mowAuthoritativeWorld && !mowAuthoritativeWorld.isBound()) {
               }
             }
           }
-          cut[mapY * mapWidth + mapX] = cuttableCells ? cutCells / cuttableCells : 0;
+          cutCoverage[mapY * mapWidth + mapX] = cuttableCells ? cutCells / cuttableCells : 0;
         }
       }
-      return { width: mapWidth, height: mapHeight, terrain, cut };
+      return { width: mapWidth, height: mapHeight, terrain, cut: cutCoverage };
     })(),
     entities: {
       workers: offspring.map((agent) => ({ id: agent.id, x: agent.x, y: agent.y })),
