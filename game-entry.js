@@ -65,7 +65,7 @@ try {
 
 try {
   await import("./game-loader.js?v=castle-visible2-resources1-stones1-autostart2-progression2-tech3-controller1-camera4-points4-foundation2");
-  await import("./2d-renderer.js?v=live-map4");
+  await import("./2d-renderer.js?v=live-map5");
   bootDiagnostics.state = "running";
   bootDiagnostics.completedAt = Date.now();
 } catch (error) {
