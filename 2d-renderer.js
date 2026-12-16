@@ -51,4 +51,5 @@ canvas.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,cx:camer
 canvas.addEventListener("pointermove",e=>{if(!drag||!snapshot)return;const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom)),cellW=snapshot.field.width/W,cellH=snapshot.field.height/H,s=tileSize/cellW;camera.x=drag.cx-(e.clientX-drag.x)/s;camera.y=drag.cy-(e.clientY-drag.y)/(tileSize/cellH)});
 canvas.addEventListener("pointerup",()=>drag=null);
 requestAnimationFrame(render);
-\nsetActive(true);\n
+
+setActive(true);
