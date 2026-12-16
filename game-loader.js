@@ -133,7 +133,7 @@ window.fetch = async (input, init) => {
 };
 
 try {
-  await import("./game-bootstrap.js?v=dragon-ecology1-castle-visible2-resources1-stones1-autostart2-progression1-tech3");
+  await import("./game-bootstrap.js?v=dragon-ecology1-castle-visible2-resources1-stones1-autostart2-progression1-tech3-2donly1");
 } finally {
   window.fetch = nativeFetch;
 }

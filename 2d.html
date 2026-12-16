@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17251b">
+<title>Mow the Planet — 2D Field Test</title>
+<style>
+:root{color-scheme:dark;--ink:#f0f1d8;--muted:#b8c7a8;--panel:#17251be8;--line:#ffffff24}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17251b;color:var(--ink);font:14px system-ui,sans-serif}
+#world{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.hud{position:fixed;z-index:2;top:12px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+.brand,.stat,.actions button,.help{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 24px #0004}
+.brand{padding:9px 14px;min-width:155px}.brand small{display:block;color:#a9c99b;font-weight:800;letter-spacing:.16em;font-size:10px}.brand strong{font-size:17px}
+.stat{padding:8px 12px;min-width:88px}.stat span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.1em}.stat b{font-size:17px;font-variant-numeric:tabular-nums}
+.actions{margin-left:auto;display:flex;gap:7px;pointer-events:auto}.actions button{color:var(--ink);padding:10px 13px;font-weight:700;cursor:pointer}.actions button.active{background:#527d42}
+.help{position:fixed;left:12px;bottom:12px;padding:10px 13px;color:var(--muted);max-width:min(520px,calc(100vw - 24px));font-size:12px}
+.toast{position:fixed;top:84px;left:50%;transform:translateX(-50%);background:#17251be8;border:1px solid var(--line);border-radius:20px;padding:8px 14px;color:#e9f5d8;opacity:0;transition:opacity .2s;pointer-events:none}.toast.show{opacity:1}
+@media(max-width:650px){.hud{top:7px;left:7px;right:7px;gap:5px}.brand{min-width:0;padding:7px 10px}.brand strong{font-size:14px}.stat{padding:6px 8px;min-width:65px}.stat b{font-size:14px}.actions{width:100%;margin-left:0}.actions button{padding:7px 10px}.help{bottom:8px;left:8px}}
+</style>
+</head>
+<body>
+<canvas id="world" aria-label="Top-down 2D mowing world"></canvas>
+<header class="hud">
+ <div class="brand"><small>MOW THE PLANET · FIELD TEST</small><strong>Greenworld</strong></div>
+ <div class="stat"><span>Harvested</span><b id="harvest">0.0%</b></div>
+ <div class="stat"><span>Points</span><b id="points">0</b></div>
+ <div class="stat"><span>Workers</span><b id="workers">4</b></div>
+ <div class="actions"><button id="auto" class="active">AUTO: ON</button><button id="zoomOut">−</button><button id="zoomIn">+</button><button id="reset">RESET VIEW</button></div>
+</header>
+<div class="toast" id="toast">New field ready</div>
+<div class="help">WASD / arrows: drive · Shift: boost · Click or tap: move camera · Drag: pan · Wheel / +/-: zoom · AUTO sends your mower to uncut grass.</div>
+<canvas id="map" hidden></canvas>
+<script>
+(()=>{
+const canvas=document.querySelector('#world'),ctx=canvas.getContext('2d');
+const W=220,H=140,CELL=24,world=new Uint8Array(W*H),cut=new Uint8Array(W*H);
+const GRASS=0,WATER=1,TREE=2,ROCK=3,FARM=4,BUILD=5;
+let seed=918273;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+function idx(x,y){return y*W+x}function inside(x,y){return x>=0&&y>=0&&x<W&&y<H}
+function paintBlob(cx,cy,rx,ry,type){for(let y=Math.max(0,cy-ry);y<Math.min(H,cy+ry);y++)for(let x=Math.max(0,cx-rx);x<Math.min(W,cx+rx);x++){let d=((x-cx)/rx)**2+((y-cy)/ry)**2;if(d<.8+rand()*.35)world[idx(x,y)]=type}}
+for(let i=0;i<30;i++)paintBlob(8+rand()*(W-16),8+rand()*(H-16),4+rand()*13,3+rand()*8,WATER);
+for(let i=0;i<210;i++)paintBlob(5+rand()*(W-10),5+rand()*(H-10),2+rand()*5,2+rand()*4,TREE);
+for(let i=0;i<65;i++)paintBlob(5+rand()*(W-10),5+rand()*(H-10),1+rand()*3,1+rand()*2,ROCK);
+const village={x:W*.51,y:H*.49};for(let y=-5;y<=5;y++)for(let x=-7;x<=7;x++)if(inside(village.x+x|0,village.y+y|0))world[idx(village.x+x|0,village.y+y|0)]=GRASS;
+for(let y=-3;y<=3;y++)for(let x=-4;x<=4;x++)if(inside(village.x+x|0,village.y+y|0)&&Math.abs(x)+Math.abs(y)>2)world[idx(village.x+x|0,village.y+y|0)]=BUILD;
+for(let y=-11;y<=-7;y++)for(let x=-12;x<=-7;x++)if(inside(village.x+x|0,village.y+y|0))world[idx(village.x+x|0,village.y+y|0)]=FARM;
+const mower={x:W*.48,y:H*.53,a:0,speed:0};let workers=Array.from({length:3},(_,i)=>({x:mower.x+(i-1)*5,y:mower.y+5+i*2,a:rand()*6.28}));let dragons=Array.from({length:2},(_,i)=>({x:W*(.25+i*.5),y:H*(.22+i*.15),a:rand()*6.28}));
+let points=0,auto=true,keys={},cam={x:mower.x,y:mower.y,zoom:1.15},vw=innerWidth,vh=innerHeight,last=performance.now(),toastTimer=0;
+function resize(){const d=Math.min(devicePixelRatio||1,2);vw=innerWidth;vh=innerHeight;canvas.width=Math.round(vw*d);canvas.height=Math.round(vh*d);canvas.style.width=vw+'px';canvas.style.height=vh+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
+function worldToScreen(x,y){return {x:(x-cam.x)*CELL*cam.zoom+vw/2,y:(y-cam.y)*CELL*cam.zoom+vh/2}}
+function screenToWorld(x,y){return {x:(x-vw/2)/(CELL*cam.zoom)+cam.x,y:(y-vh/2)/(CELL*cam.zoom)+cam.y}}
+function mow(x,y){let cx=Math.round(x),cy=Math.round(y);for(let yy=cy-1;yy<=cy+1;yy++)for(let xx=cx-1;xx<=cx+1;xx++)if(inside(xx,yy)&&world[idx(xx,yy)]===GRASS&&!cut[idx(xx,yy)]){cut[idx(xx,yy)]=1;points+=2}}
+function nearestGrass(x,y){let best=null,bd=1e9;for(let r=2;r<42;r+=2){for(let yy=Math.max(0,Math.floor(y-r));yy<Math.min(H,Math.ceil(y+r));yy+=2)for(let xx=Math.max(0,Math.floor(x-r));xx<Math.min(W,Math.ceil(x+r));xx+=2){let i=idx(xx,yy);if(world[i]!==GRASS||cut[i])continue;let d=(xx-x)**2+(yy-y)**2;if(d<bd){bd=d;best={x:xx,y:yy}}}if(best)break}return best}
+function moveEntity(e,tx,ty,dt,speed){let dx=tx-e.x,dy=ty-e.y,d=Math.hypot(dx,dy)||1;e.a=Math.atan2(dy,dx);let step=Math.min(d,speed*dt);let nx=e.x+dx/d*step,ny=e.y+dy/d*step;let ix=Math.round(nx),iy=Math.round(ny);if(inside(ix,iy)&&world[idx(ix,iy)]!==WATER){e.x=nx;e.y=ny}}
+function drawTile(x,y,type,isCut){let p=worldToScreen(x,y),s=CELL*cam.zoom;if(p.x<-s||p.y<-s||p.x>vw+s||p.y>vh+s)return;let variation=((x*13+y*7)%5+5)%5;
+if(type===WATER){ctx.fillStyle=['#3c8290','#397987','#448b98'][variation%3];ctx.fillRect(p.x-s/2,p.y-s/2,s+1,s+1);ctx.strokeStyle='#a8d6cf55';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.x-s*.3,p.y);ctx.quadraticCurveTo(p.x,p.y-s*.12,p.x+s*.3,p.y);ctx.stroke()}
+else if(type===TREE){ctx.fillStyle=isCut?'#9caa69':'#345b3a';ctx.fillRect(p.x-s/2,p.y-s/2,s+1,s+1);ctx.fillStyle='#193d2a';ctx.beginPath();ctx.arc(p.x,p.y,s*.38,0,7);ctx.fill();ctx.fillStyle='#5d8b4e';ctx.beginPath();ctx.arc(p.x-s*.1,p.y-s*.12,s*.25,0,7);ctx.fill()}
+else if(type===ROCK){ctx.fillStyle='#777e68';ctx.fillRect(p.x-s/2,p.y-s/2,s+1,s+1);ctx.fillStyle='#a9ad91';ctx.beginPath();ctx.moveTo(p.x-s*.3,p.y+s*.2);ctx.lineTo(p.x-s*.15,p.y-s*.3);ctx.lineTo(p.x+s*.3,p.y-s*.2);ctx.lineTo(p.x+s*.22,p.y+s*.25);ctx.closePath();ctx.fill()}
+else if(type===FARM){ctx.fillStyle='#a28a4e';ctx.fillRect(p.x-s/2,p.y-s/2,s+1,s+1);ctx.strokeStyle='#d2b76a';ctx.lineWidth=Math.max(1,s*.06);for(let k=-1;k<=1;k++){ctx.beginPath();ctx.moveTo(p.x-s*.4,p.y+k*s*.22);ctx.lineTo(p.x+s*.4,p.y+k*s*.22);ctx.stroke()}}
+else if(type===BUILD){ctx.fillStyle='#79634a';ctx.fillRect(p.x-s/2,p.y-s/2,s+1,s+1);ctx.fillStyle='#bd9b6c';ctx.fillRect(p.x-s*.3,p.y-s*.28,s*.6,s*.55);ctx.fillStyle='#493d32';ctx.fillRect(p.x-s*.08,p.y+s*.02,s*.16,s*.25)}
+else{ctx.fillStyle=isCut?(variation%2?'#9aab68':'#a5b873'):(variation%2?'#568044':'#5c8948');ctx.fillRect(p.x-s/2,p.y-s/2,s+1,s+1);if(!isCut&&s>9){ctx.strokeStyle='#8db56b55';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.x-s*.18,p.y+s*.18);ctx.lineTo(p.x-s*.08,p.y-s*.2);ctx.stroke()}}
+}
+function drawMower(e,color='#e8c84e',scale=1){let p=worldToScreen(e.x,e.y),s=CELL*cam.zoom*scale;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(e.a);ctx.fillStyle='#17251b66';ctx.beginPath();ctx.ellipse(0,s*.12,s*.48,s*.3,0,0,7);ctx.fill();ctx.fillStyle='#252d27';ctx.fillRect(-s*.34,-s*.36,s*.68,s*.72);ctx.fillStyle=color;ctx.fillRect(-s*.29,-s*.29,s*.58,s*.58);ctx.fillStyle='#dbe7b8';ctx.fillRect(-s*.12,-s*.17,s*.22,s*.34);ctx.fillStyle='#28332a';ctx.fillRect(-s*.44,-s*.4,s*.14,s*.8);ctx.fillRect(s*.3,-s*.4,s*.14,s*.8);ctx.restore()}
+function drawDragon(e){let p=worldToScreen(e.x,e.y),s=CELL*cam.zoom;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(e.a);ctx.fillStyle='#8d5144';ctx.beginPath();ctx.ellipse(0,0,s*.45,s*.23,0,0,7);ctx.fill();ctx.fillStyle='#bd7660';ctx.beginPath();ctx.moveTo(-s*.1,0);ctx.lineTo(-s*.8,-s*.55);ctx.lineTo(-s*.28,s*.04);ctx.lineTo(-s*.8,s*.55);ctx.closePath();ctx.fill();ctx.fillStyle='#e9a56b';ctx.beginPath();ctx.arc(s*.38,-s*.02,s*.13,0,7);ctx.fill();ctx.restore()}
+function frame(now){let dt=Math.min((now-last)/1000,.05);last=now;
+let dx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),dy=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);let boost=keys.Shift?1.8:1;
+if(dx||dy){auto=false;mower.a=Math.atan2(dy,dx);moveEntity(mower,mower.x+dx*10,mower.y+dy*10,dt,8*boost)}else if(auto){let t=nearestGrass(mower.x,mower.y);if(t)moveEntity(mower,t.x,t.y,dt,5.2*boost)}
+mow(mower.x,mower.y);workers.forEach((w,i)=>{let t=nearestGrass(w.x,w.y);if(t)moveEntity(w,t.x,t.y,dt,3.4);mow(w.x,w.y)});
+dragons.forEach(d=>{d.a+=Math.sin(now/1300+d.x)*dt*.25;d.x+=Math.cos(d.a)*dt*1.2;d.y+=Math.sin(d.a)*dt*.7;if(d.x<3||d.x>W-3)d.a=Math.PI-d.a;if(d.y<3||d.y>H-3)d.a=-d.a});
+cam.x+=(mower.x-cam.x)*Math.min(1,dt*1.8);cam.y+=(mower.y-cam.y)*Math.min(1,dt*1.8);
+ctx.fillStyle='#4d7840';ctx.fillRect(0,0,vw,vh);let spanX=vw/(CELL*cam.zoom),spanY=vh/(CELL*cam.zoom),x0=Math.max(0,Math.floor(cam.x-spanX/2)-2),x1=Math.min(W,Math.ceil(cam.x+spanX/2)+2),y0=Math.max(0,Math.floor(cam.y-spanY/2)-2),y1=Math.min(H,Math.ceil(cam.y+spanY/2)+2);
+for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)drawTile(x,y,world[idx(x,y)],!!cut[idx(x,y)]);
+// field boundaries
+ctx.strokeStyle='#e4d5a055';ctx.lineWidth=2;let a=worldToScreen(village.x-13,village.y-12),b=worldToScreen(village.x+13,village.y+12);ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);
+workers.forEach(w=>drawMower(w,'#92b7d0',.68));drawMower(mower);dragons.forEach(drawDragon);
+let total=0,done=0;for(let i=0;i<world.length;i++)if(world[i]===GRASS){total++;if(cut[i])done++}
+document.querySelector('#harvest').textContent=(100*done/total).toFixed(1)+'%';document.querySelector('#points').textContent=Math.floor(points).toLocaleString();document.querySelector('#workers').textContent=workers.length+1;
+requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key]=true;if(e.key.toLowerCase()==='+'||e.key==='=')zoom(1.2);if(e.key==='-')zoom(.83)});addEventListener('keyup',e=>keys[e.key]=false);
+function zoom(f){cam.zoom=Math.max(.45,Math.min(2.6,cam.zoom*f))}
+document.querySelector('#zoomIn').onclick=()=>zoom(1.2);document.querySelector('#zoomOut').onclick=()=>zoom(.83);document.querySelector('#auto').onclick=e=>{auto=!auto;e.target.textContent='AUTO: '+(auto?'ON':'OFF');e.target.classList.toggle('active',auto)};
+document.querySelector('#reset').onclick=()=>{cam.x=mower.x;cam.y=mower.y;cam.zoom=1.15};
+let drag=null;canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,id:e.pointerId};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag)return;cam.x=drag.cx-(e.clientX-drag.x)/(CELL*cam.zoom);cam.y=drag.cy-(e.clientY-drag.y)/(CELL*cam.zoom)});canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.1:.9)},{passive:false});
+})();
+</script>
+</body></html>
