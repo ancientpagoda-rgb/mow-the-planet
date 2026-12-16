@@ -48,23 +48,29 @@ if (mowAuthoritativeWorld && !mowAuthoritativeWorld.isBound()) {
     },
     field: { width: FIELD_W, height: FIELD_H },
     map: (() => {
+      const now = performance.now();
+      const cached = globalThis.__mow2DMapCache;
+      if (cached && now - cached.updatedAt < 900) return cached.map;
       const mapWidth = 180;
       const mapHeight = 90;
-      const terrain = new Array(mapWidth * mapHeight);
+      const terrain = cached?.terrain || new Array(mapWidth * mapHeight);
       const cutCoverage = new Array(mapWidth * mapHeight);
       const blockWidth = COLS / mapWidth;
       const blockHeight = ROWS / mapHeight;
       for (let mapY = 0; mapY < mapHeight; mapY += 1) {
         for (let mapX = 0; mapX < mapWidth; mapX += 1) {
-          const worldX = (mapX + 0.5) * FIELD_W / mapWidth;
-          const worldY = (mapY + 0.5) * FIELD_H / mapHeight;
-          const sample = scientificWorld.sample(worldX, worldY);
-          const biome = sample.biome;
-          terrain[mapY * mapWidth + mapX] = sample.water || sample.ocean || sample.lake > 0.22 || sample.river > 0.85
-            ? 1
-            : biome === "forest" || biome === "wetland" ? 2
-              : biome === "alpine" || biome === "mountain" ? 3
-                : biome === "dryland" ? 4 : 0;
+          const mapIndex = mapY * mapWidth + mapX;
+          if (!cached) {
+            const worldX = (mapX + 0.5) * FIELD_W / mapWidth;
+            const worldY = (mapY + 0.5) * FIELD_H / mapHeight;
+            const sample = scientificWorld.sample(worldX, worldY);
+            const biome = sample.biome;
+            terrain[mapIndex] = sample.water || sample.ocean || sample.lake > 0.22 || sample.river > 0.85
+              ? 1
+              : biome === "forest" || biome === "wetland" ? 2
+                : biome === "alpine" || biome === "mountain" ? 3
+                  : biome === "dryland" ? 4 : 0;
+          }
           let cutCells = 0;
           let cuttableCells = 0;
           const startX = Math.floor(mapX * blockWidth);
@@ -78,10 +84,12 @@ if (mowAuthoritativeWorld && !mowAuthoritativeWorld.isBound()) {
               }
             }
           }
-          cutCoverage[mapY * mapWidth + mapX] = cuttableCells ? cutCells / cuttableCells : 0;
+          cutCoverage[mapIndex] = cuttableCells ? cutCells / cuttableCells : 0;
         }
       }
-      return { width: mapWidth, height: mapHeight, terrain, cut: cutCoverage };
+      const map = { width: mapWidth, height: mapHeight, terrain, cut: cutCoverage };
+      globalThis.__mow2DMapCache = { updatedAt: now, terrain, map };
+      return map;
     })(),
     entities: {
       workers: offspring.map((agent) => ({ id: agent.id, x: agent.x, y: agent.y })),
