@@ -20,7 +20,7 @@ function worldToScreen(x,y,s){return {x:(x-camera.x)*s+innerWidth/2,y:(y-camera.
 function render(now){
  if(!active){requestAnimationFrame(render);return}
  if(now-lastRead>300){try{snapshot=globalThis.__mowRuntimeFoundation?.world?.read?.()||snapshot}catch(error){console.warn("[mow 2D] snapshot read failed",error)}lastRead=now}
- const dpr=Math.min(devicePixelRatio||1,1.5),s=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom));
+ const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom)),s=tileSize/60;
  ctx.fillStyle="#243c2c";ctx.fillRect(0,0,innerWidth,innerHeight);
  if(snapshot?.map){
   const map=snapshot.map,cellW=snapshot.field.width/W,cellH=snapshot.field.height/H;
@@ -48,6 +48,6 @@ toggle.addEventListener("click",()=>setActive(!active));
 addEventListener("keydown",e=>{if(e.key.toLowerCase()==="m"&&!e.repeat)setActive(!active)});
 canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(.25,Math.min(8,zoom*(e.deltaY<0?1.15:.87)))},{passive:false});
 canvas.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y};canvas.setPointerCapture(e.pointerId)});
-canvas.addEventListener("pointermove",e=>{if(!drag||!snapshot)return;const s=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom));camera.x=drag.cx-(e.clientX-drag.x)/(s*6);camera.y=drag.cy-(e.clientY-drag.y)/(s*6)});
+canvas.addEventListener("pointermove",e=>{if(!drag||!snapshot)return;const tileSize=Math.max(2,Math.min(18,Math.min(innerWidth/W,innerHeight/H)*zoom)),s=tileSize/60;camera.x=drag.cx-(e.clientX-drag.x)/s;camera.y=drag.cy-(e.clientY-drag.y)/s});
 canvas.addEventListener("pointerup",()=>drag=null);
 requestAnimationFrame(render);
