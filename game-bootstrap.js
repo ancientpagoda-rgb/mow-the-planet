@@ -15,6 +15,11 @@ function replaceOnce(label, before, after) {
 }
 
 replaceOnce(
+  "disable 3D frame rendering for 2D-only mode",
+  "  draw(dt);\n  updateAdaptiveQuality(dt);",
+  "  // 2D-only mode: keep simulation updates, skip 3D scene drawing.\n",
+);
+replaceOnce(
   "scientific world import",
   'import { createScientificWorld } from "./scientific-world.js";',
   `import { createScientificWorld } from ${JSON.stringify(scientificWorldUrl)};`,
